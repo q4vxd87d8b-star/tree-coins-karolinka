@@ -1,0 +1,262 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Check, Infinity as InfinityIcon } from 'lucide-react';
+
+// Ассеты
+const ASSETS = {
+  tree: "https://i.ibb.co/0RGQ1LvJ/IMG-5326.png",
+  coin: "https://i.ibb.co/4wRmpdNN/IMG-5144.webp",
+  box: "https://i.ibb.co/Y7KCmZjs/photo-output.png",
+  topBanner: "https://i.ibb.co/TMnw3PTH/photo-output.png"
+};
+
+export default function App() {
+  const [gameState, setGameState] = useState('playing');
+  const [coins, setCoins] = useState([]);
+  const [nickname, setNickname] = useState('');
+  
+  // Улучшенная генерация позиций без наложений
+  const generateRandomCoins = (count) => {
+    const newCoins = [];
+    const minGap = 15; // Расстояние между монетами
+    let attempts = 0;
+    const maxAttempts = 2000;
+
+    while (newCoins.length < count && attempts < maxAttempts) {
+      attempts++;
+      
+      // 1. Высота (Y): отступили сильнее от верхушки (20%) и от низа (70%)
+      const top = 20 + Math.random() * (70 - 20);
+      
+      // 2. Ширина (X): сузили конус разброса
+      // spreadFactor 0.45 гарантирует, что монеты будут внутри зеленой части
+      const spreadFactor = 0.45; 
+      // (top - 15) означает, что конус начинается чуть ниже макушки
+      const maxSpread = (top - 15) * spreadFactor; 
+      
+      // 3. Случайный X
+      const left = 50 + (Math.random() - 0.5) * 2 * maxSpread;
+
+      // 4. Проверка на наложение
+      const hasOverlap = newCoins.some(coin => {
+        const dx = coin.left - left;
+        const dy = coin.top - top;
+        const distance = Math.sqrt(dx*dx + dy*dy);
+        return distance < minGap;
+      });
+
+      if (!hasOverlap) {
+         newCoins.push({ 
+          id: newCoins.length, 
+          top, 
+          left,
+          collected: false, 
+          style: {} 
+        });
+      }
+    }
+    
+    return newCoins.sort((a, b) => a.top - b.top);
+  };
+
+  useEffect(() => {
+    setCoins(generateRandomCoins(10));
+  }, []);
+
+  const handleCoinClick = (id) => {
+    if (gameState !== 'playing') return;
+
+    setCoins(currentCoins => {
+      const coinIndex = currentCoins.findIndex(c => c.id === id);
+      if (coinIndex === -1 || currentCoins[coinIndex].collected) return currentCoins;
+
+      const newCoins = [...currentCoins];
+      const coin = newCoins[coinIndex];
+      
+      // Анимация падения
+      newCoins[coinIndex] = {
+        ...coin,
+        collected: true,
+        style: {
+          top: '120%', 
+          left: '50%', 
+          transform: 'translate(-50%, 0) scale(0.2) rotate(720deg)',
+          opacity: 0,
+          transition: 'all 0.8s cubic-bezier(0.5, 0, 0.75, 0)'
+        }
+      };
+
+      return newCoins;
+    });
+
+    setTimeout(() => {
+      setCoins(currentCoins => {
+        const allCollected = currentCoins.every(c => c.collected);
+        if (allCollected) {
+          setTimeout(() => setGameState('ready_for_box'), 300);
+        }
+        return currentCoins;
+      });
+    }, 100);
+  };
+
+  const handleBoxClick = () => {
+    if (gameState === 'ready_for_box') {
+      setGameState('infinity_revealed');
+    }
+  };
+
+  const handleNextClick = () => {
+    setGameState('input');
+  };
+
+  const handleNicknameSubmit = (e) => {
+    e.preventDefault();
+    if (nickname.trim().length > 0) {
+      setTimeout(() => {
+        setGameState('success');
+      }, 300);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-[#4FD1C5] to-[#E85D75] flex justify-center font-sans overflow-y-auto relative">
+      <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 pointer-events-none fixed"></div>
+
+      {/* Main Container */}
+      <div className="relative w-full max-w-md min-h-screen bg-transparent flex flex-col items-center pb-10">
+        
+        {/* Top Banner */}
+        <div className="w-48 mt-8 z-20 flex-shrink-0 animate-bounce-slow">
+           <img src={ASSETS.topBanner} alt="Black Friday" className="w-full drop-shadow-xl" />
+        </div>
+
+        {/* Game Area */}
+        <div className="relative w-full flex flex-col items-center p-4">
+          
+          {/* Tree Section */}
+          <div className="relative w-[95%] max-w-[400px] z-10 mb-8 mt-4">
+            <img src={ASSETS.tree} alt="Christmas Tree" className="w-full object-contain drop-shadow-2xl select-none" />
+
+            {/* Coins Layer */}
+            {coins.map((coin) => (
+              <div
+                key={coin.id}
+                onClick={() => handleCoinClick(coin.id)}
+                className={`absolute w-14 h-14 md:w-16 md:h-16 cursor-pointer z-30 transition-transform active:scale-90 touch-manipulation ${coin.collected ? 'pointer-events-none' : ''}`}
+                style={{
+                  top: coin.style.top || `${coin.top}%`,
+                  left: coin.style.left || `${coin.left}%`,
+                  transform: coin.style.transform || 'translate(-50%, -50%)',
+                  opacity: coin.style.opacity ?? 1,
+                  transition: coin.style.transition || 'transform 0.2s ease',
+                  zIndex: 30 + coin.id,
+                  ...coin.style
+                }}
+              >
+                <img 
+                  src={ASSETS.coin} 
+                  alt="Coin" 
+                  // Убрал animate-pulse-slow, теперь они статичны
+                  className="w-full h-full object-contain drop-shadow-md select-none hover:scale-105 transition-transform duration-200" 
+                  draggable="false"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Box Section */}
+          <div 
+            className={`w-48 z-20 transition-all duration-300 ${gameState === 'ready_for_box' ? 'cursor-pointer scale-110 animate-pulse hover:scale-115' : 'opacity-90'}`}
+            onClick={handleBoxClick}
+          >
+             <img src={ASSETS.box} alt="Gift Box" className="w-full object-contain drop-shadow-2xl select-none" draggable="false" />
+             {gameState === 'ready_for_box' && (
+               <p className="text-white text-center font-bold mt-2 animate-bounce text-lg shadow-black drop-shadow-md">Tap to open!</p>
+             )}
+          </div>
+
+        </div>
+
+        {/* Infinity Reveal Overlay */}
+        {gameState === 'infinity_revealed' && (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-500">
+            <div className="bg-white/90 p-8 rounded-[2rem] shadow-2xl flex flex-col items-center animate-in zoom-in duration-300 mb-8 mx-6 text-center">
+                <div className="flex items-center justify-center gap-4 mb-4">
+                    <InfinityIcon size={80} className="text-pink-600 stroke-[3]" />
+                    <img src={ASSETS.coin} alt="Coin" className="w-20 h-20 animate-spin-slow" />
+                </div>
+                <h2 className="text-3xl font-black bg-gradient-to-r from-pink-600 to-purple-600 bg-clip-text text-transparent uppercase tracking-wider">
+                    Unlimited Coins
+                </h2>
+            </div>
+
+            <button 
+                onClick={handleNextClick}
+                className="bg-yellow-400 hover:bg-yellow-300 text-black font-bold py-4 px-16 rounded-full shadow-[0_0_30px_rgba(250,204,21,0.6)] border-4 border-white text-2xl uppercase tracking-wider transform transition hover:scale-105 active:scale-95 animate-in slide-in-from-bottom-10 duration-500"
+            >
+                NEXT
+            </button>
+          </div>
+        )}
+
+        {/* Input Modal */}
+        {gameState === 'input' && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-6 animate-in fade-in duration-300">
+            <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl transform scale-100">
+              <h3 className="text-center text-gray-800 text-xl font-bold mb-4">Enter Nickname</h3>
+              <form onSubmit={handleNicknameSubmit} className="flex flex-col gap-4">
+                <input 
+                  type="text" 
+                  placeholder="Username" 
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-pink-500 focus:outline-none text-lg text-center font-semibold bg-gray-50"
+                  autoFocus
+                />
+                <button 
+                  type="submit"
+                  className="w-full bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold py-3 rounded-xl shadow-lg hover:opacity-90 transition transform active:scale-95 text-lg uppercase"
+                >
+                  OK
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Success Notification */}
+        {gameState === 'success' && (
+          <div className="fixed top-4 left-4 right-4 z-50 animate-in slide-in-from-top duration-500">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl p-4 flex items-center gap-4 border border-white/50">
+                <div className="bg-green-500 rounded-full p-2 shadow-lg shadow-green-500/30">
+                    <Check className="w-6 h-6 text-white stroke-[3]" />
+                </div>
+                <div>
+                    <h4 className="font-bold text-gray-900 text-sm uppercase tracking-wide">Success</h4>
+                    <p className="text-gray-600 text-sm font-medium">Unlimited coins added to your account!</p>
+                </div>
+            </div>
+          </div>
+        )}
+
+      </div>
+      
+      <style jsx global>{`
+        @keyframes bounce-slow {
+            0%, 100% { transform: translateY(-5%); }
+            50% { transform: translateY(5%); }
+        }
+        .animate-bounce-slow {
+            animation: bounce-slow 4s infinite ease-in-out;
+        }
+        @keyframes spin-slow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-slow {
+            animation: spin-slow 8s linear infinite;
+        }
+      `}</style>
+    </div>
+  );
+}
